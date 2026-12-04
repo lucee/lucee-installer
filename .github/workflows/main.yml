@@ -691,4 +691,10 @@ jobs:
           TAG="$VERSION"
           gh release create "$TAG" --title "Lucee $VERSION" --notes "Lucee $VERSION"
         fi
-        gh release upload "$TAG" *.exe *.run --clobber
+        # <file>.sha256 and <file>.sha512 next to every installer, like the core files of the release (LDEV-6106),
+        # verify with: sha256sum -c <file>.sha256
+        for f in *.exe *.run; do
+          sha256sum -- "$f" > "$f.sha256"
+          sha512sum -- "$f" > "$f.sha512"
+        done
+        gh release upload "$TAG" *.exe *.run *.exe.sha256 *.exe.sha512 *.run.sha256 *.run.sha512 --clobber
