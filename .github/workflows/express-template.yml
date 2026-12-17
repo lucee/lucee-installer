@@ -286,7 +286,64 @@ jobs:
           dir /s
           for /f "tokens=*" %f in ('dir /b "catalina*.log"') do type "%f"
 
+  publish-to-r2:
+    # express-templates/lucee-tomcat-<version>-template.zip in the R2 bucket behind cdn.lucee.org (the CDN worker serves
+    # express-templates/ from R2 under the same keys the S3 bucket had)
+    runs-on: ubuntu-latest
+    needs: [ test-windows, test-linux, build-tomcat9-express-template, build-tomcat10-express-template, build-tomcat11-express-template ]
+    env:
+      TOMCAT9_VERSION: ${{ needs.build-tomcat9-express-template.outputs.tomcat_version }}
+      TOMCAT10_VERSION: ${{ needs.build-tomcat10-express-template.outputs.tomcat_version }}
+      TOMCAT11_VERSION: ${{ needs.build-tomcat11-express-template.outputs.tomcat_version }}
+      R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+    steps:
+    - name: Download Tomcat 11 express templates artifact
+      uses: actions/download-artifact@v4
+      with:
+        name: lucee-tomcat11-template
+    - name: Download Tomcat 10 express templates artifact
+      uses: actions/download-artifact@v4
+      with:
+        name: lucee-tomcat10_1-template
+    - name: Download Tomcat 9 express templates artifact
+      uses: actions/download-artifact@v4
+      with:
+        name: lucee-tomcat9-template
+    - name: Publish Express Templates to R2
+      env:
+        AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+        AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        AWS_DEFAULT_REGION: auto
+        # R2 does not support the additional checksums newer AWS CLI versions send by default
+        AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      run: |
+        set -euo pipefail
+        for v in "$TOMCAT9_VERSION" "$TOMCAT10_VERSION" "$TOMCAT11_VERSION"; do
+          [ -n "$v" ] || { echo "::error::a tomcat version is empty"; exit 1; }
+        done
+        [ -n "$R2_ENDPOINT" ] && [ -n "$R2_BUCKET" ] || { echo "::error::R2_ENDPOINT / R2_BUCKET are not set"; exit 1; }
+        echo "## Publishing Lucee Express Templates to R2" >> "$GITHUB_STEP_SUMMARY"
+        for pair in "tomcat9:$TOMCAT9_VERSION" "tomcat10_1:$TOMCAT10_VERSION" "tomcat11:$TOMCAT11_VERSION"; do
+          src="lucee-${pair%%:*}-template.zip"
+          key="express-templates/lucee-tomcat-${pair#*:}-template.zip"
+          [ -s "$src" ] || { echo "::error::$src missing"; exit 1; }
+          if [ "${{ github.event.inputs.DRY_RUN }}" != "false" ]; then
+            echo "- $key ($(stat -c %s "$src") bytes) would be uploaded, DRY_RUN was true" | tee -a "$GITHUB_STEP_SUMMARY"
+            continue
+          fi
+          aws s3api put-object --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" --key "$key" --body "$src" --content-type application/zip > /dev/null
+          # verify: R2 ETag = MD5 of the file
+          etag=$(aws s3api head-object --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" --key "$key" --query ETag --output text | tr -d '"')
+          md5=$(md5sum "$src" | cut -d' ' -f1)
+          [ "$etag" = "$md5" ] || { echo "::error::$key: R2 ETag $etag, file MD5 $md5"; exit 1; }
+          echo "- https://cdn.lucee.org/$key uploaded (md5 $md5)" | tee -a "$GITHUB_STEP_SUMMARY"
+        done
+
   publish-to-s3:
+    # the S3 bucket is no longer written; set the variable S3_UPLOAD to "true" to publish there as well
+    if: ${{ vars.S3_UPLOAD == 'true' }}
     runs-on: ubuntu-latest
     needs: [ test-windows, test-linux, build-tomcat9-express-template, build-tomcat10-express-template, build-tomcat11-express-template ]
     env:
