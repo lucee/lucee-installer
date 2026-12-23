@@ -201,6 +201,25 @@
                         </writeFile>
                     </actionList>
                 </actionGroup>
+                <!-- LDEV-7220 the bundled extensions, an existing .CFConfig.json is kept -->
+                <copyFile>
+                    <destination>${installdir}/tomcat/lucee-server/context/.CFConfig.json</destination>
+                    <origin>${installdir}/tomcat/lucee-server/context/CFConfig.install.json</origin>
+                    <ruleList>
+                        <fileExists>
+                            <path>${installdir}/tomcat/lucee-server/context/CFConfig.install.json</path>
+                        </fileExists>
+                        <fileExists negate="1">
+                            <path>${installdir}/tomcat/lucee-server/context/.CFConfig.json</path>
+                        </fileExists>
+                        <fileExists negate="1">
+                            <path>${installdir}/tomcat/lucee-server/context/config.json</path>
+                        </fileExists>
+                    </ruleList>
+                </copyFile>
+                <deleteFile>
+                    <path>${installdir}/tomcat/lucee-server/context/CFConfig.install.json</path>
+                </deleteFile>
                 <dirName path="${java_executable}" variable="java_bin_dir"/>
                 <dirName path="${java_bin_dir}" variable="java_home_dir"/>
                 <substitute>

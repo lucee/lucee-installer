@@ -91,6 +91,24 @@ jobs:
         distribution: temurin
         java-version: '21'
 
+    # LDEV-7220: the Lucee 9 jar has no bundled extensions, the installers ship the ones of its manifest header
+    # Minimal-Extension (as express and war do), a jar without the header gets nothing
+    - name: Checkout the extension bundle script of lucee/Lucee
+      uses: actions/checkout@v4
+      with:
+        repository: lucee/Lucee
+        ref: "9.0"
+        sparse-checkout: .github/scripts
+        path: lucee-core
+
+    - name: Bundle the extensions
+      run: |
+        bash lucee-core/.github/scripts/bundle-extensions.sh "lucee/lucee/lib/lucee-$LUCEE_INSTALLER_VERSION.jar" bundle/lucee-server
+        # not packaged as .CFConfig.json, installing over an existing installation must keep its configuration
+        if [ -f bundle/lucee-server/context/.CFConfig.json ]; then
+          mv bundle/lucee-server/context/.CFConfig.json bundle/lucee-server/context/CFConfig.install.json
+        fi
+
     - name: Download latest Tomcat and Java
       uses: lucee/script-runner@main
       with:
@@ -108,6 +126,7 @@ jobs:
         ls -l
         mv src-tomcat/linux lucee/tomcat9/tomcat
         cp -ar lucee/tomcat9/tomcat-lucee-conf/* lucee/tomcat9/tomcat
+        cp -a bundle/lucee-server lucee/tomcat9/tomcat/
         ls -lRh
 
     - name: Build Lucee Installer - Linux x86 x64
@@ -130,6 +149,7 @@ jobs:
         ls -l
         mv src-tomcat/windows lucee/tomcat9/tomcat
         cp -ar lucee/tomcat9/tomcat-lucee-conf/* lucee/tomcat9/tomcat
+        cp -a bundle/lucee-server lucee/tomcat9/tomcat/
         ls -lRh
     - name: Build Lucee Installer - Windows x64
       run: |
